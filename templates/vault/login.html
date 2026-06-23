@@ -1,0 +1,40 @@
+{% extends "vault/base.html" %}
+
+{% block title %}Login{% endblock %}
+
+{% block content %}
+<div class="auth-container">
+    <div class="auth-card">
+        <div class="auth-header">
+            <h1>Welcome Back</h1>
+            <p>Sign in to access your secure vault</p>
+        </div>
+
+        <!-- Django form with CSRF token for CSRF protection -->
+        <form method="POST" action="{% url 'login' %}" class="auth-form" id="login-form">
+            {% csrf_token %}
+            {% if request.GET.next %}
+            <input type="hidden" name="next" value="{{ request.GET.next }}">
+            {% endif %}
+
+            <div class="form-group">
+                <label for="id_login_username" class="form-label">Username</label>
+                <input type="text" name="username" class="form-input" placeholder="Enter your username"
+                       autocomplete="username" required id="id_login_username">
+            </div>
+
+            <div class="form-group">
+                <label for="id_login_password" class="form-label">Password</label>
+                <input type="password" name="password" class="form-input" placeholder="Enter your password"
+                       autocomplete="current-password" required id="id_login_password">
+            </div>
+
+            <button type="submit" class="btn btn-primary btn-full" id="login-submit">Sign In</button>
+        </form>
+
+        <div class="auth-footer">
+            <p>Don't have an account? <a href="{% url 'register' %}" id="login-register-link">Create one</a></p>
+        </div>
+    </div>
+</div>
+{% endblock %}

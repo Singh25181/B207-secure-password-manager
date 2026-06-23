@@ -1,0 +1,42 @@
+{% extends "vault/base.html" %}
+
+{% block title %}Home{% endblock %}
+
+{% block content %}
+<div class="hero-section">
+    <div class="hero-content">
+        <div class="hero-badge">Military-Grade Encryption</div>
+        <h1 class="hero-title">
+            Your Passwords,<br>
+            <span class="gradient-text">Secured Forever</span>
+        </h1>
+        <p class="hero-subtitle">
+            Store, manage, and generate strong passwords with AES encryption.
+            Your credentials are encrypted before they ever touch the database.
+        </p>
+        <div class="hero-actions">
+            <a href="{% url 'register' %}" class="btn btn-primary btn-lg" id="hero-signup">Get Started Free</a>
+            <a href="{% url 'login' %}" class="btn btn-outline btn-lg" id="hero-login">Sign In</a>
+        </div>
+    </div>
+
+    <div class="features-grid">
+        <div class="feature-card">
+            <h3>AES Encryption</h3>
+            <p>Every password is encrypted with Fernet (AES-128-CBC) before storage. Even if the database is compromised, your passwords remain secure.</p>
+        </div>
+        <div class="feature-card">
+            <h3>Password Generator</h3>
+            <p>Generate cryptographically secure passwords with customizable length and character sets using Python's secrets module.</p>
+        </div>
+        <div class="feature-card">
+            <h3>Hashed & Salted Auth</h3>
+            <p>User passwords are hashed with PBKDF2-SHA256 and a unique random salt. Protected against SQL injection, XSS, and CSRF attacks.</p>
+        </div>
+        <div class="feature-card">
+            <h3>SQLite Database</h3>
+            <p>All encrypted credentials are stored in a local SQLite database. Django ORM uses parameterized queries to prevent SQL injection.</p>
+        </div>
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,181 @@
+{% extends "vault/base.html" %}
+
+{% block title %}Dashboard{% endblock %}
+
+{% block content %}
+<div class="dashboard-container">
+    <div class="dashboard-header">
+        <div class="dashboard-title-section">
+            <h1>Your Vault</h1>
+            <p class="dashboard-subtitle">{{ credentials|length }} credential{{ credentials|length|pluralize }} stored securely</p>
+        </div>
+        <div class="dashboard-actions">
+            <form method="GET" action="{% url 'dashboard' %}" class="search-form" id="search-form">
+                <input type="text" name="q" class="search-input" placeholder="Search credentials..."
+                       value="{{ query }}" id="id_search">
+                <button type="submit" class="btn btn-outline btn-sm" id="search-submit">Search</button>
+            </form>
+            <a href="{% url 'add_credential' %}" class="btn btn-primary" id="btn-add-new">
+                + Add New
+            </a>
+        </div>
+    </div>
+
+    {% if credentials %}
+    <div class="credentials-grid">
+        {% for cred in credentials %}
+        <div class="credential-card" id="credential-{{ cred.id }}">
+            <div class="credential-header">
+                <div class="credential-icon">{{ cred.website|slice:":1"|upper }}</div>
+                <div class="credential-info">
+                    <!-- Django auto-escapes these values to prevent XSS -->
+                    <h3 class="credential-website">{{ cred.website }}</h3>
+                    <p class="credential-username">{{ cred.username }}</p>
+                </div>
+            </div>
+
+            <div class="credential-password-section">
+                <div class="password-display">
+                    <span class="password-masked" id="pw-display-{{ cred.id }}">••••••••••••</span>
+                </div>
+                <div class="credential-actions">
+                    <button class="btn btn-sm btn-ghost" onclick="togglePassword({{ cred.id }})"
+                            id="btn-toggle-pw-{{ cred.id }}" title="Show/Hide Password">
+                        View
+                    </button>
+                    <button class="btn btn-sm btn-ghost" onclick="copyPassword({{ cred.id }})"
+                            id="btn-copy-pw-{{ cred.id }}" title="Copy Password">
+                        Copy
+                    </button>
+                    <a href="{% url 'edit_credential' cred.id %}" class="btn btn-sm btn-ghost"
+                       id="btn-edit-{{ cred.id }}" title="Edit">
+                        Edit
+                    </a>
+                    <form method="POST" action="{% url 'delete_credential' cred.id %}"
+                          style="display:inline;" onsubmit="return confirm('Are you sure you want to delete this credential?');">
+                        {% csrf_token %}
+                        <button type="submit" class="btn btn-sm btn-danger-ghost"
+                                id="btn-delete-{{ cred.id }}" title="Delete">
+                            Delete
+                        </button>
+                    </form>
+                </div>
+            </div>
+
+            {% if cred.notes %}
+            <div class="credential-notes">
+                <small>{{ cred.notes }}</small>
+            </div>
+            {% endif %}
+
+            <div class="credential-meta">
+                <small>Updated: {{ cred.updated_at|date:"M d, Y H:i" }}</small>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+    {% else %}
+        {% if query %}
+        <div class="empty-state">
+            <h2>No results found</h2>
+            <p>No credentials match "{{ query }}". Try a different search term.</p>
+            <a href="{% url 'dashboard' %}" class="btn btn-outline">Clear Search</a>
+        </div>
+        {% else %}
+        <div class="empty-state">
+            <h2>Your vault is empty</h2>
+            <p>Start by adding your first credential to the vault.</p>
+            <a href="{% url 'add_credential' %}" class="btn btn-primary" id="btn-first-add">Add Your First Password</a>
+        </div>
+        {% endif %}
+    {% endif %}
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    // Get CSRF token from cookie for AJAX requests
+    function getCookie(name) {
+        let cookieValue = null;
+        if (document.cookie && document.cookie !== '') {
+            const cookies = document.cookie.split(';');
+            for (let i = 0; i < cookies.length; i++) {
+                const cookie = cookies[i].trim();
+                if (cookie.substring(0, name.length + 1) === (name + '=')) {
+                    cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+                    break;
+                }
+            }
+        }
+        return cookieValue;
+    }
+
+    // Toggle password visibility via AJAX
+    function togglePassword(credId) {
+        const display = document.getElementById('pw-display-' + credId);
+        const btn = document.getElementById('btn-toggle-pw-' + credId);
+
+        if (display.dataset.visible === 'true') {
+            display.textContent = '••••••••••••';
+            display.dataset.visible = 'false';
+            btn.textContent = 'View';
+            return;
+        }
+ 
+        fetch('/credentials/' + credId + '/view-password/', {
+            headers: {
+                'X-Requested-With': 'XMLHttpRequest',
+            },
+            credentials: 'same-origin',
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.password) {
+                display.textContent = data.password;
+                display.dataset.visible = 'true';
+                btn.textContent = 'Hide';
+                // Auto-hide after 30 seconds
+                setTimeout(() => {
+                    display.textContent = '••••••••••••';
+                    display.dataset.visible = 'false';
+                    btn.textContent = 'View';
+                }, 30000);
+            } else {
+                alert('Error: ' + (data.error || 'Failed to decrypt'));
+            }
+        })
+        .catch(() => alert('Network error. Please try again.'));
+    }
+
+    // Copy decrypted password to clipboard
+    function copyPassword(credId) {
+        fetch('/credentials/' + credId + '/view-password/', {
+            headers: {
+                'X-Requested-With': 'XMLHttpRequest',
+            },
+            credentials: 'same-origin',
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.password) {
+                navigator.clipboard.writeText(data.password).then(() => {
+                    const btn = document.getElementById('btn-copy-pw-' + credId);
+                    const originalText = btn.textContent;
+                    btn.textContent = 'Copied!';
+                    setTimeout(() => { btn.textContent = originalText; }, 2000);
+                });
+            }
+        })
+        .catch(() => alert('Network error. Please try again.'));
+    }
+
+    // Auto-dismiss alerts after 5 seconds
+    document.querySelectorAll('.alert').forEach(alert => {
+        setTimeout(() => {
+            alert.style.opacity = '0';
+            alert.style.transform = 'translateY(-10px)';
+            setTimeout(() => alert.remove(), 300);
+        }, 5000);
+    });
+</script>
+{% endblock %}

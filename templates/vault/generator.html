@@ -1,0 +1,219 @@
+{% extends "vault/base.html" %}
+
+{% block title %}Password Generator{% endblock %}
+
+{% block content %}
+<div class="form-page-container">
+    <div class="form-page-card generator-card">
+        <div class="form-page-header">
+            <h1>Password Generator</h1>
+            <p>Generate a strong, cryptographically secure password</p>
+        </div>
+
+        <!-- Password Display Container -->
+        <div class="generator-display-container">
+            <div class="generated-password-box">
+                <input type="text" id="generated-password" readonly placeholder="Generating..." class="password-text-input">
+                <button type="button" class="btn btn-outline btn-sm" onclick="copyPassword()" id="btn-copy" title="Copy to Clipboard">
+                    <span id="copy-icon">Copy</span>
+                </button>
+            </div>
+            
+            <button type="button" class="btn btn-outline btn-full btn-regenerate" onclick="generate()" id="btn-regenerate">
+                Regenerate Password
+            </button>
+        </div>
+
+        <!-- Password Strength Meter -->
+        <div class="strength-meter-container">
+            <div class="strength-meta">
+                <span class="strength-label">Strength: <strong id="strength-text">Strong</strong></span>
+                <span class="entropy-label"><span id="entropy-value">0</span> bits of entropy</span>
+            </div>
+            <div class="strength-bar-bg">
+                <div class="strength-bar-fill" id="strength-bar"></div>
+            </div>
+        </div>
+
+        <!-- Generator Options Form -->
+        <div class="generator-options-card">
+            <div class="form-group">
+                <div class="slider-header">
+                    <label for="id_gen_length" class="form-label">Password Length</label>
+                    <span class="length-value" id="length-display">16</span>
+                </div>
+                <input type="range" id="id_gen_length" min="4" max="128" value="16" class="form-range-slider" oninput="updateLengthDisplay(this.value); generate();">
+            </div>
+
+            <div class="checkbox-options-grid">
+                <div class="checkbox-option">
+                    <input type="checkbox" id="id_gen_uppercase" checked class="form-checkbox" onchange="generate()">
+                    <label for="id_gen_uppercase" class="checkbox-label">Uppercase (A-Z)</label>
+                </div>
+                <div class="checkbox-option">
+                    <input type="checkbox" id="id_gen_lowercase" checked class="form-checkbox" onchange="generate()">
+                    <label for="id_gen_lowercase" class="checkbox-label">Lowercase (a-z)</label>
+                </div>
+                <div class="checkbox-option">
+                    <input type="checkbox" id="id_gen_digits" checked class="form-checkbox" onchange="generate()">
+                    <label for="id_gen_digits" class="checkbox-label">Numbers (0-9)</label>
+                </div>
+                <div class="checkbox-option">
+                    <input type="checkbox" id="id_gen_special" checked class="form-checkbox" onchange="generate()">
+                    <label for="id_gen_special" class="checkbox-label">Symbols (!@#$%^&*)</label>
+                </div>
+            </div>
+        </div>
+
+        <!-- Call to Action (Integration with Vault) -->
+        <div class="generator-actions-footer">
+            {% if user.is_authenticated %}
+                <button type="button" class="btn btn-primary btn-full" onclick="saveToVault()" id="btn-save-to-vault">
+                    Save to Vault
+                </button>
+            {% else %}
+                <div class="auth-callout">
+                    <p>Want to store this password securely?</p>
+                    <div class="callout-links">
+                        <a href="{% url 'login' %}?next={% url 'password_generator' %}" class="btn btn-outline btn-sm">Login</a>
+                        <a href="{% url 'register' %}" class="btn btn-primary btn-sm">Sign Up</a>
+                    </div>
+                </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    function updateLengthDisplay(val) {
+        document.getElementById('length-display').textContent = val;
+    }
+
+    function calculateEntropy(length, uppercase, lowercase, digits, special) {
+        let poolSize = 0;
+        if (uppercase) poolSize += 26;
+        if (lowercase) poolSize += 26;
+        if (digits) poolSize += 10;
+        if (special) poolSize += 27; // Character set: !@#$%^&*()_+-=[]{}|;:,.<>?
+
+        if (poolSize === 0) return 0;
+
+        // Entropy = L * log2(R)
+        return Math.round(length * Math.log2(poolSize));
+    }
+
+    function updateStrengthMeter(entropy) {
+        const text = document.getElementById('strength-text');
+        const bar = document.getElementById('strength-bar');
+        const entropyVal = document.getElementById('entropy-value');
+
+        entropyVal.textContent = entropy;
+
+        if (entropy === 0) {
+            text.textContent = 'None';
+            text.style.color = 'var(--color-text-muted)';
+            bar.style.width = '0%';
+            bar.className = 'strength-bar-fill';
+        } else if (entropy < 50) {
+            text.textContent = 'Weak';
+            text.style.color = 'var(--color-error)';
+            bar.style.width = '25%';
+            bar.className = 'strength-bar-fill strength-weak';
+        } else if (entropy < 75) {
+            text.textContent = 'Medium';
+            text.style.color = 'var(--color-warning)';
+            bar.style.width = '50%';
+            bar.className = 'strength-bar-fill strength-medium';
+        } else if (entropy < 95) {
+            text.textContent = 'Strong';
+            text.style.color = 'var(--color-success)';
+            bar.style.width = '75%';
+            bar.className = 'strength-bar-fill strength-strong';
+        } else {
+            text.textContent = 'Very Strong';
+            text.style.color = 'var(--color-info)';
+            bar.style.width = '100%';
+            bar.className = 'strength-bar-fill strength-very-strong';
+        }
+    }
+
+    function generate() {
+        const length = document.getElementById('id_gen_length').value;
+        const uppercase = document.getElementById('id_gen_uppercase').checked;
+        const lowercase = document.getElementById('id_gen_lowercase').checked;
+        const digits = document.getElementById('id_gen_digits').checked;
+        const special = document.getElementById('id_gen_special').checked;
+
+        if (!uppercase && !lowercase && !digits && !special) {
+            document.getElementById('generated-password').value = '';
+            updateStrengthMeter(0);
+            return;
+        }
+
+        const params = new URLSearchParams({
+            length: length,
+            uppercase: uppercase,
+            lowercase: lowercase,
+            digits: digits,
+            special: special
+        });
+
+        fetch('{% url "generate_password" %}?' + params.toString(), {
+            headers: { 'X-Requested-With': 'XMLHttpRequest' },
+            credentials: 'same-origin'
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.password) {
+                document.getElementById('generated-password').value = data.password;
+                const entropy = calculateEntropy(parseInt(length), uppercase, lowercase, digits, special);
+                updateStrengthMeter(entropy);
+            } else {
+                console.error('Error generating password:', data.error);
+            }
+        })
+        .catch(err => console.error('Network error during generation:', err));
+    }
+
+    function copyPassword() {
+        const passwordInput = document.getElementById('generated-password');
+        if (!passwordInput.value) return;
+
+        navigator.clipboard.writeText(passwordInput.value)
+            .then(() => {
+                const icon = document.getElementById('copy-icon');
+                icon.textContent = 'Copied';
+                setTimeout(() => {
+                    icon.textContent = 'Copy';
+                }, 2000);
+            })
+            .catch(err => {
+                // Fallback for browsers that don't support Clipboard API
+                passwordInput.select();
+                try {
+                    document.execCommand('copy');
+                    const icon = document.getElementById('copy-icon');
+                    icon.textContent = 'Copied';
+                    setTimeout(() => {
+                        icon.textContent = 'Copy';
+                    }, 2000);
+                } catch (e) {
+                    alert('Failed to copy. Please manually select and copy.');
+                }
+            });
+    }
+
+    function saveToVault() {
+        const password = document.getElementById('generated-password').value;
+        if (!password) return;
+        window.location.href = `{% url 'add_credential' %}?password=${encodeURIComponent(password)}`;
+    }
+
+    // Generate initial password on load
+    document.addEventListener('DOMContentLoaded', () => {
+        generate();
+    });
+</script>
+{% endblock %}
